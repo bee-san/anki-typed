@@ -6,7 +6,7 @@ For the kiku_typed cards of the Type decks:
 - after a miss, shows each kanji of the word with its sound and other words
   that share both, and asks for the reading to be typed before the card can
   be rated;
-- buries a card for the day at its second miss (misses.py);
+- buries a card for the day once it has had its misses (misses.py);
 - once a day, makes a typed card for each kanji sound that the problem words
   share, and brings a few parked words back (families.py).
 """
@@ -106,8 +106,9 @@ def answered(reviewer, card, ease):
     if note.note_type()["name"] != log.NOTE_TYPE:
         return
     log.add(DATABASE, mw.col, card, note, reviewer.typedAnswer)
-    if ease == 1 and misses.limit(mw.col, card):
-        tooltip(f"Missed {misses.MISSES_A_DAY} times today. Back tomorrow.")
+    misses_a_day = mw.addonManager.getConfig(__name__)["misses_a_day"]
+    if ease == 1 and misses.limit(mw.col, card, misses_a_day):
+        tooltip(f"Missed {misses_a_day} times today. Back tomorrow.")
 
 
 def after_answer(text, card, kind):
