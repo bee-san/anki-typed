@@ -16,7 +16,7 @@ from anki.consts import CARD_TYPE_NEW, CARD_TYPE_REV, QUEUE_TYPE_SUSPENDED
 from . import sounds
 
 TYPED = "kiku_typed"
-NOTE_TYPES = ("Kiku", TYPED)  # the notes the words are in
+NOTE_TYPES = ("Kiku", TYPED)  # the notes the words are in; a word's clip is from the last that has one
 TYPED_DECK = "Type"  # problem words are judged here, subdecks included
 FAMILY_DECK = "Type::Families"
 TAG = "family"
@@ -26,7 +26,10 @@ KNOWN_WORDS = 3  # a sound with this many known words needs no card
 NEW_A_DAY = 15
 HINT_WORDS = 4  # on the front of a family card
 BACK_WORDS = 10
+CLIPS = 3  # words whose picture, sentence and audio a family card carries
 LINE_WORDS = 3  # beside each kanji after a miss
+
+_IMAGE = re.compile(r"<img\b[^>]*>")
 
 
 @dataclass
@@ -36,9 +39,12 @@ class Word:
     interval: int = 0  # the longest of its review cards, in days
     studied: bool = False
     typed: bool = False  # has a card in the typed decks
-    suspended: bool = False  # there
     misses: int = 0  # there
+    suspended: bool = False  # there, after being studied
+    parked: list = field(default_factory=list)  # those cards
     parts: list = field(default_factory=list)
+    audio: str = ""  # the word said: its ExpressionAudio field
+    clip: dict = None  # Picture, SentenceAudio, Sentence and SentenceFurigana of one of its notes
 
     @property
     def problem(self):
@@ -65,8 +71,7 @@ def _words(col, data):
     found = {}
     for name in NOTE_TYPES:
         notetype = col.models.by_name(name)
-        names = [f["name"] for f in notetype["flds"]]
-        expression, reading = names.index("Expression"), names.index("ExpressionReading")
+        at = {f["name"]: index for index, f in enumerate(notetype["flds"])}
         by_note = {}
         for note_id, fields, tags in col.db.all(
             "SELECT id, flds, tags FROM notes WHERE mid = ? AND id IN"
@@ -76,8 +81,20 @@ def _words(col, data):
             if f" {TAG} " in tags:
                 continue  # a family card is not a word
             values = fields.split("\x1f")
-            word_key = key(values[expression], values[reading])
-            by_note[note_id] = found.setdefault(word_key, Word(*word_key))
+            word_key = key(values[at["Expression"]], values[at["ExpressionReading"]])
+            word = by_note[note_id] = found.setdefault(word_key, Word(*word_key))
+            word.audio = values[at["ExpressionAudio"]].strip() or word.audio
+            picture = _IMAGE.search(values[at["Picture"]])
+            audio = values[at["SentenceAudio"]].strip()
+            # A note that already holds several clips (Kiku's groups) isn't taken apart.
+            if picture and audio and "data-group-id" not in values[at["Picture"]] + audio:
+                sentence = values[at["Sentence"]]
+                word.clip = {
+                    "Picture": picture.group(),
+                    "SentenceAudio": audio,
+                    "Sentence": sentence,
+                    "SentenceFurigana": values[at["SentenceFurigana"]] or sentence,
+                }
         misses = {}
         if name == TYPED:
             misses = dict(
@@ -100,8 +117,11 @@ def _words(col, data):
                 word.interval = max(word.interval, interval)
             if deck_id in typed_decks:
                 word.typed = True
-                word.suspended = word.suspended or queue == QUEUE_TYPE_SUSPENDED
                 word.misses += misses.get(card_id, 0)
+                # A suspended card that was never studied isn't parked: nobody gave up on it.
+                if queue == QUEUE_TYPE_SUSPENDED and card_type != CARD_TYPE_NEW:
+                    word.suspended = True
+                    word.parked.append(card_id)
     parts = sounds.load(data, {text for text, _ in found})
     for word_key, word in found.items():
         word.parts = parts.get(word_key, [])
@@ -122,6 +142,27 @@ def _apart(words):
         if not any(_holds(word.text, text) for text in texts):
             kept.setdefault(word.text, word)
     return list(kept.values())
+
+
+def _clips(words):
+    """The fields that give a card the clips of these words, the first shown
+    first. Kiku shows one group at a time, the highest number first, and
+    pages through the rest."""
+    numbered = list(zip(range(len(words), 0, -1), words))
+
+    def spans(text):
+        return "".join(f'<span data-group-id="{group}">{text(word)}</span>' for group, word in numbered)
+
+    return {
+        "ExpressionAudio": "".join(word.audio for word in words),
+        "Picture": "".join(
+            word.clip["Picture"].replace("<img", f'<img data-group-id="{group}"', 1) for group, word in numbered
+        ),
+        "SentenceAudio": spans(lambda word: word.clip["SentenceAudio"]),
+        "Sentence": spans(lambda word: word.clip["Sentence"]),
+        "SentenceFurigana": spans(lambda word: word.clip["SentenceFurigana"]),
+        "MiscInfo": spans(lambda word: f"{html.escape(word.text)} {html.escape(word.reading)}"),
+    }
 
 
 class Families:
@@ -173,7 +214,7 @@ class Families:
                 continue
             # The back has every problem word, worst first, then the rest.
             problems = sorted((word for word in members if word.problem), key=lambda word: -word.misses)
-            back = {word.text: word for word in problems + apart}
+            back = list({word.text: word for word in problems + apart}.values())
             out.append(
                 {
                     "Expression": kanji,
@@ -182,18 +223,25 @@ class Families:
                     "ExpressionFurigana": f"{kanji}[{sound}]",
                     "Hint": " · ".join(html.escape(word.text) for word in apart[:HINT_WORDS]),
                     "MainDefinition": "<br>".join(
-                        f"{html.escape(word.text)} {html.escape(word.reading)}" for word in list(back.values())[:BACK_WORDS]
+                        f"{html.escape(word.text)} {html.escape(word.reading)}" for word in back[:BACK_WORDS]
                     ),
-                    "MiscInfo": "Family",
+                    **_clips([word for word in back if word.clip][:CLIPS]),
                 }
             )
         return out
 
 
-def add_cards(col, data):
+def _family_notes(col):
+    notes = {}
+    for note_id in col.find_notes(f'"note:{TYPED}" "tag:{TAG}"'):
+        note = col.get_note(note_id)
+        notes[note["Expression"], note["ExpressionReading"]] = note
+    return notes
+
+
+def add_cards(col, known):
     """Puts the family cards in FAMILY_DECK: adds the missing ones and brings
     the others up to date. Returns how many were added and how many changed."""
-    wanted = Families(col, data).cards()
     deck_id = col.decks.id_for_name(FAMILY_DECK)
     if deck_id is None:
         deck = col.decks.new_deck()
@@ -203,26 +251,23 @@ def add_cards(col, data):
         deck.normal.new_limit = NEW_A_DAY
         deck_id = col.decks.add_deck(deck).id
 
-    existing = {}
-    for note_id in col.find_notes(f'"note:{TYPED}" "tag:{TAG}"'):
-        note = col.get_note(note_id)
-        existing[note["Expression"], note["ExpressionReading"]] = note
-
+    existing = _family_notes(col)
     notetype = col.models.by_name(TYPED)
     # Adding a note makes its deck the one Anki's Add window offers for the
     # note type next time. That is put back afterwards.
     offered = col.get_aux_notetype_config(notetype["id"], "lastDeck")
     new, stale = [], []
-    for fields in wanted:
+    for fields in known.cards():
         note = existing.get((fields["Expression"], fields["ExpressionReading"]))
         if note is None:
             note = col.new_note(notetype)
-            note.add_tag(TAG)
             new.append(AddNoteRequest(note, deck_id))
-        elif all(note[name] == value for name, value in fields.items()):
+        elif note.tags == [TAG] and all(note[name] == value for name, value in fields.items()):
             continue
         else:
             stale.append(note)
+        # Only the family's own tag: Telly tags a new note that it takes for a mined card.
+        note.tags = [TAG]
         for name, value in fields.items():
             note[name] = value
     # The notes go in together: Anki keeps only its last 30 steps to undo, so
@@ -234,3 +279,45 @@ def add_cards(col, data):
     if stale:
         col.update_notes(stale)
     return len(new), len(stale)
+
+
+def _learned(col, card_id):
+    """Whether a card's answer is known: right on the first try of each of
+    the last two days it came up, or right at first sight on its only day."""
+    first = {}  # days ago → the first rating that day
+    for review, ease in col.db.all("SELECT id, ease FROM revlog WHERE cid = ? AND ease > 0 ORDER BY id", card_id):
+        first.setdefault((col.sched.day_cutoff - review // 1000) // 86400, ease)
+    days = sorted(first)
+    if len(days) == 1:
+        return first[days[0]] >= 3
+    return len(days) > 1 and all(first[day] > 1 for day in days[:2])
+
+
+def bring_back(col, known, count):
+    """Unsuspends up to count parked cards in the typed decks and returns
+    what is on them.
+
+    Family cards come first, since their words wait for them. A word is ready
+    when the card of each of its sounds that has one is learned. Words with
+    such a card come before words without, and the least missed first.
+    """
+    family = _family_notes(col)
+    ready = []
+    for (kanji, _), note in family.items():
+        parked = [card.id for card in note.cards() if card.queue == QUEUE_TYPE_SUSPENDED]
+        if parked:
+            ready.append((0, 0, kanji, parked))
+    learned = {}
+    for word in known.words.values():
+        if not word.parked:
+            continue
+        needed = [family[pair] for pair in set(word.sounds()) if pair in family]
+        for note in needed:
+            if note.id not in learned:
+                learned[note.id] = all(_learned(col, card.id) for card in note.cards())
+        if all(learned[note.id] for note in needed):
+            ready.append((1 if needed else 2, word.misses, word.text, word.parked))
+    chosen = sorted(ready)[:count]
+    if chosen:
+        col.sched.unsuspend_cards([card for *_, cards in chosen for card in cards])
+    return [text for _, _, text, _ in chosen]

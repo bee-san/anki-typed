@@ -1,12 +1,14 @@
 # Typed
 
-An Anki add-on for the `kiku_typed` cards of the Type decks. It does three things:
+An Anki add-on for the `kiku_typed` cards of the Type decks. It does five things:
 
 - **Keeps what you type.** Anki's review log keeps the rating and the time of each answer, but drops the text.
-- **Shows the family after a miss.** Under the card's check: each kanji of the word, its sound, and other words that share both.
+- **Makes a miss count.** Under the card's check: each kanji of the word, its sound, and other words that share both. Then you type the reading before the card can be rated.
+- **Stops at two misses a day.** A card's second miss buries it until tomorrow.
 - **Makes family cards.** A typed card for each kanji sound that problem words share: 結 → けつ, for 結果, 結局 and 結婚.
+- **Brings parked words back.** A few suspended words return each day, once the sounds in them are learned.
 
-Built for Anki 26.9.
+Built for Anki 26.9. Nothing needs setting up: it works on its own once Anki is restarted.
 
 ## The log
 
@@ -31,36 +33,60 @@ Details:
 - **The rating is yours.** The card shows whether the text matched. The row keeps what was typed and the rating you gave.
 - **Undo** removes the review from Anki's log and leaves the row. Join on `revlog.id` to leave those out.
 
+## After a miss
+
+When the card's own check says the answer was wrong or missing, two things go under it.
+
+![報告 answered wrongly: under the reading, 報 ほう with 情報, 告 こく with 告白 and 忠告, then a box that says “Type the reading”](docs/after-a-miss.png)
+
+**The family.** A line for each kanji: the kanji, its sound, and up to three other words that share both, the best known first. A word with one kanji and no other word to show gets no line.
+
+**The reading, typed.** A box asks for the reading. Romaji turns into kana as it does on the front, and any reading the card shows is right. Until it's typed the card can't be rated: Anki says “Type the reading first” and puts the cursor back in the box.
+
+Nothing is added after a right answer.
+
+## Two misses a day
+
+When a card is rated Again for the second time in Anki's day, it's buried until tomorrow, and Anki says so. The burying joins the answer, so one Undo takes both back. Misses from anywhere count, but only an answer in Anki's reviewer buries.
+
 ## Families
 
 A **family** is a kanji with one of its sounds, and the words you've studied that have it. The words come from the `Kiku` and `kiku_typed` notes. The sound is the plain one: けつ for 結 in both 結論 and 結果 (けっか), かい for 会 in both 会社 and 株式会社 (かぶしきがいしゃ).
 
-A **problem word** has a card in the Type decks that is suspended, or has been missed five times or more.
+A **problem word** has a studied card in the Type decks that is suspended, or has been missed five times or more.
 
-The families are read in the background each time Anki opens the profile.
+The families are read in the background when Anki opens the profile, and again the first time the deck list shows on a new day.
 
-### After a miss
+## The daily step
 
-When the card's own check says the answer was wrong or missing, a line for each kanji goes under it: the kanji, its sound, and up to three other words that share both, the best known first.
-
-![結局 answered wrongly: under the reading, 結 けつ with 結論 and 結果, then 局 きょく](docs/after-a-miss.png)
-
-Nothing is added after a right answer, or for a word with one kanji and no other word to show.
+Once a day, right after the families are read, the add-on adds the family cards that are missing, brings the others up to date and brings parked words back. Anki says what it did. It is one step to undo, “Typed’s daily step”.
 
 ### Family cards
 
-**Tools → Add family cards** puts the cards in `Type::Families`. A family gets a card when:
+The cards are in `Type::Families`. A family gets a card when:
 
 - a problem word has it,
 - at least two words share it (普段から beside 普段 counts as one word),
 - fewer than three known words have it, where a known word has a review interval of 21 days or more and isn't a problem word,
 - no typed card is the kanji on its own.
 
-The front shows the kanji and up to four of the family's words. You type the sound. The back lists up to ten of the words with their readings, problem words first.
+The front shows the kanji and up to four of the family's words. You type the sound.
 
 ![The front of a family card: 報, with 報告 and 情報 under it, and the type box](docs/family-card.png)
 
-The deck is made with the Type deck's preset and 15 new cards a day. Using the menu item again adds cards for new families and brings the words on the others up to date. It is one step to undo.
+The back lists up to ten of the words with their readings, problem words first. It also carries the clips of up to three of those words, problem words first: each one's picture, sentence and sentence audio, as Kiku's groups, so Kiku pages through them. `MiscInfo` says whose clip it is. When the answer shows, Anki says those words and plays the first clip; the other clips play from Kiku.
+
+The deck is made with the Type deck's preset and 15 new cards a day. A family card keeps the tag `family` and no other. It has a picture and audio from the start, so Telly's card finisher doesn't take it for a card that was just mined.
+
+### Parked words
+
+A parked word is a studied card in the Type decks that is suspended. Up to five come back each day:
+
+- Parked family cards first, since their words wait for them.
+- Then words whose sounds are learned. Each sound of the word that has a family card must be right on the first try of the last two days it came up, or right at first sight.
+- Then words with no family card to wait for.
+
+Within each, the least missed come first.
 
 ## Install
 
