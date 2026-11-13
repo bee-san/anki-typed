@@ -137,7 +137,10 @@ def autoplay(tags, side, context):
     if note.note_type()["name"] != log.NOTE_TYPE or not note.has_tag(families.TAG):
         return
     later = re.findall(r"\[sound:([^\]]+)\]", note["SentenceAudio"])[1:]
-    tags[:] = [tag for tag in tags if getattr(tag, "filename", None) not in later]
+    # tags is the card's own list, which Anki also reads when a play button
+    # is clicked, so the card keeps a whole copy.
+    mw.reviewer.card.render_output().answer_av_tags = list(tags)
+    tags[:] =[tag for tag in tags if getattr(tag, "filename", None) not in later]
 
 
 def message(handled, text, context):
