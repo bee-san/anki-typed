@@ -4,7 +4,7 @@ An Anki add-on for the `kiku_typed` cards of the Type decks. It does five things
 
 - **Keeps what you type.** Anki's review log keeps the rating and the time of each answer, but drops the text.
 - **Makes a miss count.** Under the card's check: each kanji of the word, its sound, and other words that share both. Then you type the reading before the card can be rated.
-- **Stops at two misses a day.** A card's second miss buries it until tomorrow.
+- **Stops at four misses a day.** A card's fourth miss buries it until tomorrow.
 - **Makes family cards.** A typed card for each kanji sound that problem words share: 結 → けつ, for 結果, 結局 and 結婚.
 - **Brings parked words back.** A few suspended words return each day, once the sounds in them are learned.
 
@@ -45,9 +45,11 @@ When the card's own check says the answer was wrong or missing, two things go un
 
 Nothing is added after a right answer.
 
-## Two misses a day
+## Four misses a day
 
-When a card is rated Again for the second time in Anki's day, it's buried until tomorrow, and Anki says so. The burying joins the answer, so one Undo takes both back. Misses from anywhere count, but only an answer in Anki's reviewer buries.
+When a card is rated Again for the fourth time in Anki's day, it's buried until tomorrow, and Anki says so. The burying joins the answer, so one Undo takes both back. Misses from anywhere count, but only an answer in Anki's reviewer buries.
+
+To change the number, set `misses_a_day` in Tools → Add-ons → Typed → Config.
 
 ## Families
 

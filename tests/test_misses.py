@@ -45,19 +45,19 @@ class Misses(unittest.TestCase):
 
     def test_the_second_miss_of_the_day_buries_the_card(self):
         self.answer(CardAnswer.AGAIN)
-        self.assertFalse(misses.limit(self.col, self.card))
+        self.assertFalse(misses.limit(self.col, self.card, 2))
         self.answer(CardAnswer.GOOD)
-        self.assertFalse(misses.limit(self.col, self.card))
+        self.assertFalse(misses.limit(self.col, self.card, 2))
         self.assertGreaterEqual(self.col.get_card(self.card.id).queue, 0)
 
         self.answer(CardAnswer.AGAIN)
-        self.assertTrue(misses.limit(self.col, self.card))
+        self.assertTrue(misses.limit(self.col, self.card, 2))
         self.assertEqual(self.col.get_card(self.card.id).queue, -3)  # buried by hand, until tomorrow
 
     def test_one_undo_takes_back_the_miss_and_the_burying(self):
         self.answer(CardAnswer.AGAIN)
         self.answer(CardAnswer.AGAIN)
-        misses.limit(self.col, self.card)
+        misses.limit(self.col, self.card, 2)
 
         self.assertEqual(self.col.undo_status().undo, "Answer Card")
         self.col.undo()
@@ -71,7 +71,7 @@ class Misses(unittest.TestCase):
         self.answer(CardAnswer.AGAIN)
 
         self.assertEqual(misses.today(self.col, self.card.id), 1)
-        self.assertFalse(misses.limit(self.col, self.card))
+        self.assertFalse(misses.limit(self.col, self.card, 2))
 
 
 if __name__ == "__main__":
