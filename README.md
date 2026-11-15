@@ -77,6 +77,7 @@ Details:
 
 - **Straight to the cards.** On the deck list the bottom button starts the highlighted deck without stopping at its overview. When a deck runs out, Anki shows its finished screen: Back goes to the deck list for the next one.
 - **The rows that show.** The d-pad walks the deck list as it's drawn, so the decks inside a folded deck are passed over. Starting the folded deck studies them all.
+- **Not while an answer is being saved.** A press between rating a card and the next card showing does nothing, as with Anki's own reviewer keys.
 - **Only while Anki's window is the active one.** A game played with Anki open doesn't rate cards.
 - **A typed card still needs its keys.** The bottom button shows the answer with whatever is in the box, and after a miss the reading has to be typed before a button rates the card.
 

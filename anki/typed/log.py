@@ -78,6 +78,11 @@ def _open(database):
         connection.close()
 
 
+def last(col, card_id):
+    """The card's newest review in Anki's log, or 0 when it has none."""
+    return col.db.scalar("SELECT max(id) FROM revlog WHERE cid = ?", card_id) or 0
+
+
 def add(database, col, card, note, typed, box=True, front=None, buried=False):
     """Keeps the answer just given to card. Call it once Anki has saved the review."""
     review, ease, taken = col.db.first(

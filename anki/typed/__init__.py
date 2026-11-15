@@ -113,6 +113,7 @@ known = None  # the families, read in the background
 known_on = None  # Anki's number for the day they were read
 reading = False
 retyping = None  # the card whose reading has to be typed before it can be rated
+answering = None  # the card being answered, and its newest review before the answer
 asked = None  # when the question showed, on time.monotonic()
 revealed = None  # when its answer showed
 pad = QTimer(mw)  # looks at the controller while the deck list, an overview or the reviewer shows
@@ -126,8 +127,12 @@ def untyped(card):
 
 
 def answered(reviewer, card, ease):
+    # Anki says so once the answer is saved, with the card the reviewer has by
+    # then. That can be another card, and an undo can take the answer back
+    # first, so the card comes from before_answer and its review has to be new.
+    card, before = answering
     note = card.note()
-    if note.note_type()["name"] != log.NOTE_TYPE:
+    if note.note_type()["name"] != log.NOTE_TYPE or log.last(mw.col, card.id) == before:
         return
     box = not untyped(card)
     misses_a_day = mw.addonManager.getConfig(__name__)["misses_a_day"]
@@ -187,7 +192,9 @@ def message(handled, text, context):
 
 
 def before_answer(ease_tuple, reviewer, card):
+    global answering
     if retyping != card.id:
+        answering = (card, log.last(mw.col, card.id))
         return ease_tuple
     tooltip("Type the reading first")
     reviewer.web.eval('document.getElementById("typed-again").focus();')
@@ -260,6 +267,12 @@ def look():
     before, held = held, controller.held()
     down = controller.pressed(before, held)
     if not down or not mw.isActiveWindow():
+        return
+    if mw.state == "review" and mw.reviewer.state == "transition":
+        # An answer is being saved, and Anki says it was answered only once
+        # that's done, for whatever card the reviewer then has. An undo
+        # pressed now takes the answer back first, so it is logged as an
+        # older review, and leaving now leaves the reviewer with no card.
         return
     buttons = mw.addonManager.getConfig(__name__)["controller"]
     for name in down:
