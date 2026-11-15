@@ -1,3 +1,5 @@
 **misses_a_day**: a card rated Again this many times in one Anki day is buried until tomorrow.
 
 **untyped_decks**: the decks whose cards show without the type box. Give each deck its whole name, as in `Type::Student`.
+
+**controller**: what each button of a game controller does in the reviewer. The buttons: `bottom`, `right`, `left` and `top` (the four face buttons, by where they sit), `left_bumper`, `right_bumper`, `dpad_up`, `dpad_down`, `dpad_left`, `dpad_right`, `start`, `back`, `left_stick`, `right_stick`. What a button can do: `good` (shows the answer, then rates Good), `again`, `hard`, `easy`, `undo`, `replay`.

@@ -8,6 +8,7 @@ For the kiku_typed cards of the Type decks:
 - after a miss, shows each kanji of the word with its sound and other words
   that share both, and asks for the reading to be typed before the card can
   be rated;
+- rates cards from a game controller (controller.py);
 - buries a card for the day once it has had its misses (misses.py);
 - once a day, makes a typed card for each kanji sound that the problem words
   share, and brings a few parked words back (families.py).
@@ -19,15 +20,18 @@ from pathlib import Path
 
 from aqt import gui_hooks, mw
 from aqt.operations import CollectionOp, QueryOp
+from aqt.operations.collection import undo
+from aqt.qt import QTimer
 from aqt.utils import tooltip
 
-from . import families, log, misses
+from . import controller, families, log, misses
 
 FOLDER = Path(__file__).parent
 DATABASE = FOLDER / "user_files" / "typed_answers.db"
 DAY = FOLDER / "user_files" / "day.txt"  # Anki's number for the day the daily step last ran
 FURIGANA = FOLDER / "furigana.txt.gz"
 BACK_A_DAY = 5
+EASES = {"again": 1, "hard": 2, "good": 3, "easy": 4}
 
 # Goes under the card's own check of the answer when that check says the
 # answer was wrong or missing. .kt-check, .tmw-verdict, .tmw-main, .tmw-alt
@@ -108,6 +112,9 @@ reading = False
 retyping = None  # the card whose reading has to be typed before it can be rated
 asked = None  # when the question showed, on time.monotonic()
 revealed = None  # when its answer showed
+pad = QTimer(mw)  # looks at the controller while the reviewer shows
+pad.setInterval(20)
+held = 0  # the controller's buttons at the last look
 
 
 def untyped(card):
@@ -242,7 +249,33 @@ def daily(families_read, day):
     CollectionOp(parent=mw, op=step).success(finished).run_in_background()
 
 
+def look():
+    """Does what the controller's buttons that have just gone down are set to.
+    Only while Anki's window is the active one: Windows gives the buttons
+    wherever the controller is used, and a game would rate cards."""
+    global held
+    before, held = held, controller.held()
+    down = controller.pressed(before, held)
+    if not down or not mw.isActiveWindow():
+        return
+    buttons = mw.addonManager.getConfig(__name__)["controller"]
+    for name in down:
+        action = buttons.get(name)
+        if action == "good" and mw.reviewer.state == "question":
+            mw.reviewer.onEnterKey()
+        elif action in EASES:
+            mw.reviewer._answerCard(EASES[action])  # does nothing until the answer shows
+        elif action == "undo":
+            undo(parent=mw)
+        elif action == "replay":
+            mw.reviewer.replayAudio()
+
+
 def state_changed(new_state, old_state):
+    if new_state == "review":
+        pad.start()
+    else:
+        pad.stop()
     if new_state == "deckBrowser" and mw.col is not None and known_on != mw.col.sched.today:
         start_day()
 
@@ -256,3 +289,4 @@ gui_hooks.reviewer_did_show_question.append(question)
 gui_hooks.reviewer_did_show_answer.append(answer)
 gui_hooks.profile_did_open.append(start_day)
 gui_hooks.state_did_change.append(state_changed)
+pad.timeout.connect(look)

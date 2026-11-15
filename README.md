@@ -1,6 +1,6 @@
 # Typed
 
-An Anki add-on for the `kiku_typed` cards of the Type decks. It does six things:
+An Anki add-on for the `kiku_typed` cards of the Type decks. It does seven things:
 
 - **Keeps what you type.** Anki's review log keeps the rating and the time of each answer, but drops the text.
 - **Makes a miss count.** Under the card's check: each kanji of the word, its sound, and other words that share both. Then you type the reading before the card can be rated.
@@ -8,6 +8,7 @@ An Anki add-on for the `kiku_typed` cards of the Type decks. It does six things:
 - **Makes family cards.** A typed card for each kanji sound that problem words share: 結 → けつ, for 結果, 結局 and 結婚.
 - **Brings parked words back.** A few suspended words return each day, once the sounds in them are learned.
 - **Shows chosen decks untyped.** Their cards lose the type box and are rated by hand.
+- **Takes a game controller.** Its buttons show the answer and rate the card.
 
 Built for Anki 26.9. Nothing needs setting up: it works on its own once Anki is restarted.
 
@@ -54,6 +55,28 @@ A deck named in `untyped_decks` shows its cards without the type box. The back s
 Each answer is still logged, with `box` 0 and `typed` empty.
 
 Set it in Tools → Add-ons → Typed → Config. Give each deck its whole name, as in `Type::Student`. As installed it has `Type::Student`, `Type::Trainee` and `Type::Families`.
+
+## Controller
+
+A game controller works in Anki's reviewer, for any card. It has to be one Windows takes for an Xbox pad: an Xbox pad, an 8BitDo pad in its X-input mode, or the pad of a handheld.
+
+| Button | What it does |
+| --- | --- |
+| Bottom face button | Shows the answer, then rates Good |
+| Right face button | Again |
+| Left face button | Hard |
+| Top face button | Easy |
+| Left bumper | Undo |
+| Right bumper | Replay audio |
+
+The face buttons go by where they sit, since Xbox and Nintendo pads print different letters on them.
+
+Details:
+
+- **Only while Anki's window is the active one.** A game played with Anki open doesn't rate cards.
+- **A typed card still needs its keys.** The bottom button shows the answer with whatever is in the box, and after a miss the reading has to be typed before a button rates the card.
+
+To change what a button does, set `controller` in Tools → Add-ons → Typed → Config. The settings page lists the buttons and what they can do.
 
 ## After a miss
 
