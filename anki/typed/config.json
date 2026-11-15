@@ -1,3 +1,4 @@
 {
-  "misses_a_day": 4
+  "misses_a_day": 4,
+  "untyped_decks": ["Type::Student", "Type::Trainee", "Type::Families"]
 }

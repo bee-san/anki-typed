@@ -1,12 +1,13 @@
 # Typed
 
-An Anki add-on for the `kiku_typed` cards of the Type decks. It does five things:
+An Anki add-on for the `kiku_typed` cards of the Type decks. It does six things:
 
 - **Keeps what you type.** Anki's review log keeps the rating and the time of each answer, but drops the text.
 - **Makes a miss count.** Under the card's check: each kanji of the word, its sound, and other words that share both. Then you type the reading before the card can be rated.
 - **Stops at four misses a day.** A card's fourth miss buries it until tomorrow.
 - **Makes family cards.** A typed card for each kanji sound that problem words share: 結 → けつ, for 結果, 結局 and 結婚.
 - **Brings parked words back.** A few suspended words return each day, once the sounds in them are learned.
+- **Shows chosen decks untyped.** Their cards lose the type box and are rated by hand.
 
 Built for Anki 26.9. Nothing needs setting up: it works on its own once Anki is restarted.
 
@@ -26,12 +27,33 @@ Each row is keyed by the review it made in Anki's review log, so the two can be 
 | `typed` | what the card read from the box: empty when nothing was typed, `NULL` when the box was never read |
 | `ease` | 1 Again, 2 Hard, 3 Good, 4 Easy |
 | `taken` | time on the card, in ms |
+| `box` | 1 when the card had its type box, 0 in an untyped deck |
+| `deck` | the card's deck |
+| `front` | time from the question showing to the answer showing, in ms |
+| `buried` | 1 when this miss was the day's last and buried the card |
+
+The last four are empty for answers from before they were kept.
 
 Details:
 
 - **Only Anki's reviewer.** Answers given in WoW (Anki Circle), at Tidepool's block page or on a phone never reach the add-on. They have a review but no row.
 - **The rating is yours.** The card shows whether the text matched. The row keeps what was typed and the rating you gave.
 - **Undo** removes the review from Anki's log and leaves the row. Join on `revlog.id` to leave those out.
+
+### Each day
+
+The review log has every answer, but not a card being parked, buried or made new again. So the daily step also writes to the same file:
+
+- `cards`: a row for each `kiku_typed` card each day, with its deck, `queue`, `type`, `due`, `ivl`, `reps`, `lapses` and `data` as Anki has them.
+- `days`: the add-on's settings that day.
+
+## Untyped decks
+
+A deck named in `untyped_decks` shows its cards without the type box. The back shows the readings, without the check or the romaji. Nothing goes under the card after a miss, and the card is rated by hand. The misses limit still counts.
+
+Each answer is still logged, with `box` 0 and `typed` empty.
+
+Set it in Tools → Add-ons → Typed → Config. Give each deck its whole name, as in `Type::Student`. As installed it has `Type::Student`, `Type::Trainee` and `Type::Families`.
 
 ## After a miss
 

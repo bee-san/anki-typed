@@ -2,7 +2,9 @@
 
 For the kiku_typed cards of the Type decks:
 
-- keeps what was typed for every answer given in Anki's reviewer (log.py);
+- keeps what was typed for every answer given in Anki's reviewer, and where
+  every card stands each day (log.py);
+- shows the cards of the untyped decks without their type box;
 - after a miss, shows each kanji of the word with its sound and other words
   that share both, and asks for the reading to be typed before the card can
   be rated;
@@ -12,6 +14,7 @@ For the kiku_typed cards of the Type decks:
 """
 import html
 import re
+import time
 from pathlib import Path
 
 from aqt import gui_hooks, mw
@@ -95,27 +98,45 @@ AFTER = """
 </script>
 """
 
+# For a card in an untyped deck: no type box on the front, and on the back
+# the readings without the check of what was typed or the romaji to type.
+UNTYPED = "<style>.kt-type, .tmw-romaji, .tmw-alt-romaji { display: none !important; }</style>"
+
 known = None  # the families, read in the background
 known_on = None  # Anki's number for the day they were read
 reading = False
 retyping = None  # the card whose reading has to be typed before it can be rated
+asked = None  # when the question showed, on time.monotonic()
+revealed = None  # when its answer showed
+
+
+def untyped(card):
+    """Whether the card's deck shows its cards without the type box."""
+    return mw.col.decks.name(card.odid or card.did) in mw.addonManager.getConfig(__name__)["untyped_decks"]
 
 
 def answered(reviewer, card, ease):
     note = card.note()
     if note.note_type()["name"] != log.NOTE_TYPE:
         return
-    log.add(DATABASE, mw.col, card, note, reviewer.typedAnswer)
+    box = not untyped(card)
     misses_a_day = mw.addonManager.getConfig(__name__)["misses_a_day"]
-    if ease == 1 and misses.limit(mw.col, card, misses_a_day):
+    buried = ease == 1 and misses.limit(mw.col, card, misses_a_day)
+    front = None if asked is None or revealed is None else round((revealed - asked) * 1000)
+    log.add(DATABASE, mw.col, card, note, reviewer.typedAnswer if box else None, box, front, buried)
+    if buried:
         tooltip(f"Missed {misses_a_day} times today. Back tomorrow.")
 
 
-def after_answer(text, card, kind):
-    if kind != "reviewAnswer":
+def shown(text, card, kind):
+    if kind not in ("reviewQuestion", "reviewAnswer"):
         return text
     note = card.note()
     if note.note_type()["name"] != log.NOTE_TYPE:
+        return text
+    if untyped(card):
+        return text + UNTYPED
+    if kind == "reviewQuestion":
         return text
     rows = []
     if known is not None and not note.has_tag(families.TAG):
@@ -164,8 +185,14 @@ def before_answer(ease_tuple, reviewer, card):
 
 
 def question(card):
-    global retyping
+    global retyping, asked, revealed
     retyping = None
+    asked, revealed = time.monotonic(), None
+
+
+def answer(card):
+    global revealed
+    revealed = time.monotonic()
 
 
 def start_day():
@@ -192,11 +219,13 @@ def start_day():
 
 def daily(families_read, day):
     done = {}
+    config = mw.addonManager.getConfig(__name__)
 
     def step(col):
         undo = col.add_custom_undo_entry("Typed’s daily step")
         done["added"], done["changed"] = families.add_cards(col, families_read)
         done["back"] = families.bring_back(col, families_read, BACK_A_DAY)
+        log.day(DATABASE, col, config)
         return col.merge_undo_entries(undo)
 
     def finished(_changes):
@@ -219,10 +248,11 @@ def state_changed(new_state, old_state):
 
 
 gui_hooks.reviewer_did_answer_card.append(answered)
-gui_hooks.card_will_show.append(after_answer)
+gui_hooks.card_will_show.append(shown)
 gui_hooks.av_player_will_play_tags.append(autoplay)
 gui_hooks.webview_did_receive_js_message.append(message)
 gui_hooks.reviewer_will_answer_card.append(before_answer)
 gui_hooks.reviewer_did_show_question.append(question)
+gui_hooks.reviewer_did_show_answer.append(answer)
 gui_hooks.profile_did_open.append(start_day)
 gui_hooks.state_did_change.append(state_changed)
