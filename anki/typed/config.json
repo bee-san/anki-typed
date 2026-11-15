@@ -7,6 +7,9 @@
     "left": "hard",
     "top": "easy",
     "left_bumper": "undo",
-    "right_bumper": "replay"
+    "right_bumper": "replay",
+    "dpad_up": "up",
+    "dpad_down": "down",
+    "back": "decks"
   }
 }

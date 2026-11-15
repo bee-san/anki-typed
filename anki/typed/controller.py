@@ -2,8 +2,9 @@
 
 Windows says which buttons are held on each controller it takes for an Xbox
 one (XInput): Xbox pads, 8BitDo pads in their X-input mode, the pad of a
-handheld. The add-on asks while the reviewer shows and acts on the buttons
-that have just gone down. Nothing here imports aqt, so tests can run it.
+handheld. The add-on asks while the deck list, a deck's overview or the
+reviewer shows, and acts on the buttons that have just gone down. Nothing
+here imports aqt, so tests can run it.
 """
 import ctypes
 
@@ -56,3 +57,20 @@ def held():
 def pressed(before, now):
     """The names of the buttons held now that weren't held before."""
     return [name for name, bit in BUTTONS.items() if now & ~before & bit]
+
+
+def rows(tree):
+    """The decks the deck list shows, top to bottom, from the tree it drew:
+    a deck that is folded shut hides the decks inside it."""
+    for deck in tree.children:
+        yield deck.deck_id
+        if not deck.collapsed:
+            yield from rows(deck)
+
+
+def step(shown, current, by):
+    """The deck `by` rows from the current one, stopping at the ends of the
+    list. From a deck that isn't showing, the first row."""
+    if current not in shown:
+        return shown[0]
+    return shown[min(max(shown.index(current) + by, 0), len(shown) - 1)]

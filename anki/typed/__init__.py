@@ -21,6 +21,7 @@ from pathlib import Path
 from aqt import gui_hooks, mw
 from aqt.operations import CollectionOp, QueryOp
 from aqt.operations.collection import undo
+from aqt.operations.deck import set_current_deck
 from aqt.qt import QTimer
 from aqt.utils import tooltip
 
@@ -32,6 +33,8 @@ DAY = FOLDER / "user_files" / "day.txt"  # Anki's number for the day the daily s
 FURIGANA = FOLDER / "furigana.txt.gz"
 BACK_A_DAY = 5
 EASES = {"again": 1, "hard": 2, "good": 3, "easy": 4}
+STEPS = {"up": -1, "down": 1}
+PAD_STATES = ("deckBrowser", "overview", "review")
 
 # Goes under the card's own check of the answer when that check says the
 # answer was wrong or missing. .kt-check, .tmw-verdict, .tmw-main, .tmw-alt
@@ -112,7 +115,7 @@ reading = False
 retyping = None  # the card whose reading has to be typed before it can be rated
 asked = None  # when the question showed, on time.monotonic()
 revealed = None  # when its answer showed
-pad = QTimer(mw)  # looks at the controller while the reviewer shows
+pad = QTimer(mw)  # looks at the controller while the deck list, an overview or the reviewer shows
 pad.setInterval(20)
 held = 0  # the controller's buttons at the last look
 
@@ -261,18 +264,35 @@ def look():
     buttons = mw.addonManager.getConfig(__name__)["controller"]
     for name in down:
         action = buttons.get(name)
-        if action == "good" and mw.reviewer.state == "question":
-            mw.reviewer.onEnterKey()
-        elif action in EASES:
-            mw.reviewer._answerCard(EASES[action])  # does nothing until the answer shows
-        elif action == "undo":
-            undo(parent=mw)
-        elif action == "replay":
-            mw.reviewer.replayAudio()
+        if action == "decks":
+            mw.moveToState("deckBrowser")
+        elif mw.state == "review":
+            review(action)
+        elif action == "good":
+            # The deck list's highlighted deck is Anki's current one, as an overview's is.
+            mw.col.startTimebox()
+            mw.moveToState("review")
+        elif action in STEPS and mw.state == "deckBrowser":
+            shown = list(controller.rows(mw.deckBrowser._render_data.tree))
+            # As a click with Shift held: the deck is highlighted, not opened.
+            set_current_deck(
+                parent=mw, deck_id=controller.step(shown, mw.col.decks.get_current_id(), STEPS[action])
+            ).run_in_background()
+
+
+def review(action):
+    if action == "good" and mw.reviewer.state == "question":
+        mw.reviewer.onEnterKey()
+    elif action in EASES:
+        mw.reviewer._answerCard(EASES[action])  # does nothing until the answer shows
+    elif action == "undo":
+        undo(parent=mw)
+    elif action == "replay":
+        mw.reviewer.replayAudio()
 
 
 def state_changed(new_state, old_state):
-    if new_state == "review":
+    if new_state in PAD_STATES:
         pad.start()
     else:
         pad.stop()

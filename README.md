@@ -8,7 +8,7 @@ An Anki add-on for the `kiku_typed` cards of the Type decks. It does seven thing
 - **Makes family cards.** A typed card for each kanji sound that problem words share: 結 → けつ, for 結果, 結局 and 結婚.
 - **Brings parked words back.** A few suspended words return each day, once the sounds in them are learned.
 - **Shows chosen decks untyped.** Their cards lose the type box and are rated by hand.
-- **Takes a game controller.** Its buttons show the answer and rate the card.
+- **Takes a game controller.** Its buttons pick a deck, show the answer and rate the card.
 
 Built for Anki 26.9. Nothing needs setting up: it works on its own once Anki is restarted.
 
@@ -58,21 +58,25 @@ Set it in Tools → Add-ons → Typed → Config. Give each deck its whole name,
 
 ## Controller
 
-A game controller works in Anki's reviewer, for any card. It has to be one Windows takes for an Xbox pad: an Xbox pad, an 8BitDo pad in its X-input mode, or the pad of a handheld.
+A game controller works on Anki's deck list, on a deck's overview and in the reviewer, for any card. It has to be one Windows takes for an Xbox pad: an Xbox pad, an 8BitDo pad in its X-input mode, or the pad of a handheld.
 
 | Button | What it does |
 | --- | --- |
-| Bottom face button | Shows the answer, then rates Good |
+| Bottom face button | Starts the highlighted deck, shows the answer, then rates Good |
 | Right face button | Again |
 | Left face button | Hard |
 | Top face button | Easy |
 | Left bumper | Undo |
 | Right bumper | Replay audio |
+| D-pad up and down | Move the highlight on the deck list |
+| Back | Goes to the deck list |
 
 The face buttons go by where they sit, since Xbox and Nintendo pads print different letters on them.
 
 Details:
 
+- **Straight to the cards.** On the deck list the bottom button starts the highlighted deck without stopping at its overview. When a deck runs out, Anki shows its finished screen: Back goes to the deck list for the next one.
+- **The rows that show.** The d-pad walks the deck list as it's drawn, so the decks inside a folded deck are passed over. Starting the folded deck studies them all.
 - **Only while Anki's window is the active one.** A game played with Anki open doesn't rate cards.
 - **A typed card still needs its keys.** The bottom button shows the answer with whatever is in the box, and after a miss the reading has to be typed before a button rates the card.
 
