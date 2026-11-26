@@ -21,7 +21,6 @@ TYPED_DECK = "Type"  # problem words are judged here, subdecks included
 FAMILY_DECK = "Type::Families"
 TAG = "family"
 MISSES = 5
-KNOWN_DAYS = 21  # a review interval this long makes a word known
 KNOWN_WORDS = 3  # a sound with this many known words needs no card
 NEW_A_DAY = 15
 HINT_WORDS = 4  # on the front of a family card
@@ -37,6 +36,7 @@ class Word:
     text: str
     reading: str
     interval: int = 0  # the longest of its review cards, in days
+    learned: bool = False  # one of its cards that isn't suspended is learned
     studied: bool = False
     typed: bool = False  # has a card in the typed decks
     misses: int = 0  # there
@@ -52,7 +52,7 @@ class Word:
 
     @property
     def known(self):
-        return not self.problem and self.interval >= KNOWN_DAYS
+        return not self.problem and self.learned
 
     def sounds(self):
         return [(part, sound) for part, _, sound in self.parts if sound]
@@ -68,6 +68,7 @@ def _words(col, data):
     studied."""
     typed_decks = set(col.decks.deck_and_child_ids(col.decks.id_for_name(TYPED_DECK)))
     in_typed_decks = ",".join(str(deck_id) for deck_id in typed_decks)
+    learned_cards = learned(col)
     found = {}
     for name in NOTE_TYPES:
         notetype = col.models.by_name(name)
@@ -113,6 +114,8 @@ def _words(col, data):
                 continue
             if card_type != CARD_TYPE_NEW:
                 word.studied = True
+                if queue != QUEUE_TYPE_SUSPENDED and card_id in learned_cards:
+                    word.learned = True
             if card_type == CARD_TYPE_REV and queue != QUEUE_TYPE_SUSPENDED:
                 word.interval = max(word.interval, interval)
             if deck_id in typed_decks:
@@ -175,6 +178,10 @@ class Families:
                     self.members[pair].append(word)
         for members in self.members.values():
             members.sort(key=lambda word: (word.problem, -word.interval, word.text))
+
+    def learned(self):
+        """How many of the words are learned."""
+        return sum(word.learned for word in self.words.values())
 
     def line(self, text, reading):
         """For a word: each of its kanji, its sound there, and other words that
@@ -281,16 +288,35 @@ def add_cards(col, known):
     return len(new), len(stale)
 
 
+def learned(col, card_id=None):
+    """The cards whose answer is known: right on the first try of each of
+    the last two days they came up, or right at first sight on their only
+    day. Of every card, or of one."""
+    # In SQLite: sending every review to Python took 4.5 s on 312,000 of them
+    # and this takes 0.5 s.
+    # The inner query is the first rating of each day (the ease beside
+    # min(id)); the one around it numbers a card's days from the newest. It
+    # has to start with SELECT: Anki takes anything else for a change to the
+    # collection and forgets what there is to undo.
+    return set(
+        col.db.list(
+            f"""SELECT cid FROM (
+                    SELECT cid, ease, row_number() OVER (PARTITION BY cid ORDER BY ago) AS nth,
+                           count() OVER (PARTITION BY cid) AS days
+                    FROM (
+                        SELECT cid, (? - id / 1000) / 86400 AS ago, ease, min(id) FROM revlog
+                        WHERE ease > 0 {"AND cid = ?" if card_id else ""} GROUP BY cid, ago
+                    )
+                ) WHERE nth <= 2 GROUP BY cid
+                HAVING min(ease) >= CASE WHEN max(days) = 1 THEN 3 ELSE 2 END""",
+            col.sched.day_cutoff,
+            *([card_id] if card_id else []),
+        )
+    )
+
+
 def _learned(col, card_id):
-    """Whether a card's answer is known: right on the first try of each of
-    the last two days it came up, or right at first sight on its only day."""
-    first = {}  # days ago → the first rating that day
-    for review, ease in col.db.all("SELECT id, ease FROM revlog WHERE cid = ? AND ease > 0 ORDER BY id", card_id):
-        first.setdefault((col.sched.day_cutoff - review // 1000) // 86400, ease)
-    days = sorted(first)
-    if len(days) == 1:
-        return first[days[0]] >= 3
-    return len(days) > 1 and all(first[day] > 1 for day in days[:2])
+    return card_id in learned(col, card_id)
 
 
 def bring_back(col, known, count):

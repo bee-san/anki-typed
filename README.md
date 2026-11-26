@@ -1,6 +1,6 @@
 # Typed
 
-An Anki add-on for the `kiku_typed` cards of the Type decks. It does seven things:
+An Anki add-on for the `kiku_typed` cards of the Type decks. It does eight things:
 
 - **Keeps what you type.** Anki's review log keeps the rating and the time of each answer, but drops the text.
 - **Makes a miss count.** Under the card's check: each kanji of the word, its sound, and other words that share both. Then you type the reading before the card can be rated.
@@ -9,6 +9,7 @@ An Anki add-on for the `kiku_typed` cards of the Type decks. It does seven thing
 - **Brings parked words back.** A few suspended words return each day, once the sounds in them are learned.
 - **Shows chosen decks untyped.** Their cards lose the type box and are rated by hand.
 - **Takes a game controller.** Its buttons pick a deck, show the answer and rate the card.
+- **Counts the words you know.** Under the deck list, in place of Anki's mature cards.
 
 Built for Anki 26.9. Nothing needs setting up: it works on its own once Anki is restarted.
 
@@ -109,6 +110,17 @@ A **problem word** has a studied card in the Type decks that is suspended, or ha
 
 The families are read in the background when Anki opens the profile, and again the first time the deck list shows on a new day.
 
+## Words known
+
+Under the deck list: “674 words known”. A word is learned when one of its cards that isn't suspended was:
+
+- right on the first try of each of the last two days it came up, or
+- rated Good or Easy at first sight, if it has come up on one day only.
+
+Hard counts as right. A word is a `Kiku` or `kiku_typed` note that isn't a family card, and two notes with the same word and reading are one word. The count is read again each time the deck list shows.
+
+Anki's mature cards (an interval of 21 days or more) don't show this with the RWKV-Instant scheduler: the interval Anki stores is no longer what decides the next review, and it stays at a few days however well a word is known.
+
 ## The daily step
 
 Once a day, right after the families are read, the add-on adds the family cards that are missing, brings the others up to date and brings parked words back. Anki says what it did. It is one step to undo, “Typed’s daily step”.
@@ -119,7 +131,7 @@ The cards are in `Type::Families`. A family gets a card when:
 
 - a problem word has it,
 - at least two words share it (普段から beside 普段 counts as one word),
-- fewer than three known words have it, where a known word has a review interval of 21 days or more and isn't a problem word,
+- fewer than three known words have it, where a known word is a [learned](#words-known) word that isn't a problem word,
 - no typed card is the kanji on its own.
 
 The front shows the kanji and up to four of the family's words. You type the sound.
