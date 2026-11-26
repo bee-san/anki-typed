@@ -151,10 +151,30 @@ class Families(unittest.TestCase):
 
     def test_a_sound_with_three_known_words_gets_no_card(self):
         self.word("安全", "あんぜん", typed=True, interval=1, misses=9)
-        for text, reading in (("全力", "ぜんりょく"), ("全部", "ぜんぶ"), ("全員", "ぜんいん")):
-            self.word(text, reading, interval=21)
+        known = [
+            self.word(text, reading, interval=1).cards()[0]
+            for text, reading in (("全力", "ぜんりょく"), ("全部", "ぜんぶ"), ("全員", "ぜんいん"))
+        ]
+        now = self.col.sched.day_cutoff * 1000 - DAY // 2  # the middle of today
+        for card in known:
+            self.review(card, 3, now + card.id % 1000)  # right at first sight
 
         self.assertEqual(self.cards(), [])
+        self.assertEqual(self.known().learned(), 3)
+
+    def test_a_long_interval_does_not_make_a_word_known(self):
+        self.word("安全", "あんぜん", typed=True, interval=1, misses=9)
+        known = [
+            self.word(text, reading, interval=30).cards()[0]
+            for text, reading in (("全力", "ぜんりょく"), ("全部", "ぜんぶ"), ("全員", "ぜんいん"))
+        ]
+        now = self.col.sched.day_cutoff * 1000 - DAY // 2
+        for card in known:
+            self.review(card, 3, now - DAY + card.id % 1000)
+            self.review(card, 1, now + card.id % 1000)  # missed today
+
+        self.assertEqual([card["Expression"] for card in self.cards()], ["全"])
+        self.assertEqual(self.known().learned(), 0)
 
     def test_a_single_kanji_is_a_word_of_its_own(self):
         self.word("安全", "あんぜん", typed=True, interval=1, misses=9)

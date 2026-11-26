@@ -11,7 +11,8 @@ For the kiku_typed cards of the Type decks:
 - rates cards from a game controller (controller.py);
 - buries a card for the day once it has had its misses (misses.py);
 - once a day, makes a typed card for each kanji sound that the problem words
-  share, and brings a few parked words back (families.py).
+  share, and brings a few parked words back (families.py);
+- shows how many words are known under the deck list.
 """
 import html
 import re
@@ -223,6 +224,8 @@ def start_day():
     def read(families_read):
         global known, known_on, reading
         known, known_on, reading = families_read, mw.col.sched.today, False
+        if mw.state == "deckBrowser":
+            mw.deckBrowser.refresh()  # for the words known
         if not DAY.exists() or DAY.read_text() != str(known_on):
             daily(families_read, known_on)
 
@@ -309,10 +312,19 @@ def state_changed(new_state, old_state):
         pad.start()
     else:
         pad.stop()
-    if new_state == "deckBrowser" and mw.col is not None and known_on != mw.col.sched.today:
+    # Every time, not once a day: the answers given since change which words are known.
+    if new_state == "deckBrowser" and mw.col is not None:
         start_day()
 
 
+def deck_list(deck_browser, content):
+    """Under the deck list: how many words are known."""
+    if known is not None:
+        count = known.learned()
+        content.stats += f"<div>{count:,} {'word' if count == 1 else 'words'} known</div>"
+
+
+gui_hooks.deck_browser_will_render_content.append(deck_list)
 gui_hooks.reviewer_did_answer_card.append(answered)
 gui_hooks.card_will_show.append(shown)
 gui_hooks.av_player_will_play_tags.append(autoplay)
