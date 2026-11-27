@@ -1,13 +1,15 @@
 # Typed
 
-An Anki add-on for the `kiku_typed` cards of the Type decks. It does six things:
+An Anki add-on for the `kiku_typed` cards of the Type decks. It does eight things:
 
 - **Keeps what you type.** Anki's review log keeps the rating and the time of each answer, but drops the text.
 - **Makes a miss count.** Under the card's check: each kanji of the word, its sound, and other words that share both. Then you type the reading before the card can be rated.
 - **Stops at four misses a day.** A card's fourth miss buries it until tomorrow.
-- **Makes family cards.** A typed card for each kanji sound that problem words share: 結 → けつ, for 結果, 結局 and 結婚.
-- **Brings parked words back.** A few suspended words return each day, once the sounds in them are learned.
+- **Makes family cards.** A typed card for each kanji sound that problem words share: 結 → けつ, for 結果, 結局 and 結婚. Off as installed.
+- **Brings parked words back.** A few suspended words return each day.
 - **Shows chosen decks untyped.** Their cards lose the type box and are rated by hand.
+- **Takes a game controller.** Its buttons pick a deck, show the answer and rate the card.
+- **Counts the words you know.** Under the deck list, in place of Anki's mature cards.
 
 Built for Anki 26.9. Nothing needs setting up: it works on its own once Anki is restarted.
 
@@ -55,6 +57,33 @@ Each answer is still logged, with `box` 0 and `typed` empty.
 
 Set it in Tools → Add-ons → Typed → Config. Give each deck its whole name, as in `Type::Student`. As installed it has `Type::Student`, `Type::Trainee` and `Type::Families`.
 
+## Controller
+
+A game controller works on Anki's deck list, on a deck's overview and in the reviewer, for any card. It has to be one Windows takes for an Xbox pad: an Xbox pad, an 8BitDo pad in its X-input mode, or the pad of a handheld.
+
+| Button | What it does |
+| --- | --- |
+| Bottom face button | Starts the highlighted deck, shows the answer, then rates Good |
+| Right face button | Again |
+| Left face button | Hard |
+| Top face button | Easy |
+| Left bumper | Undo |
+| Right bumper | Replay audio |
+| D-pad up and down | Move the highlight on the deck list |
+| Back | Goes to the deck list |
+
+The face buttons go by where they sit, since Xbox and Nintendo pads print different letters on them.
+
+Details:
+
+- **Straight to the cards.** On the deck list the bottom button starts the highlighted deck without stopping at its overview. When a deck runs out, Anki shows its finished screen: Back goes to the deck list for the next one.
+- **The rows that show.** The d-pad walks the deck list as it's drawn, so the decks inside a folded deck are passed over. Starting the folded deck studies them all.
+- **Not while an answer is being saved.** A press between rating a card and the next card showing does nothing, as with Anki's own reviewer keys.
+- **Only while Anki's window is the active one.** A game played with Anki open doesn't rate cards.
+- **A typed card still needs its keys.** The bottom button shows the answer with whatever is in the box, and after a miss the reading has to be typed before a button rates the card.
+
+To change what a button does, set `controller` in Tools → Add-ons → Typed → Config. The settings page lists the buttons and what they can do.
+
 ## After a miss
 
 When the card's own check says the answer was wrong or missing, two things go under it.
@@ -81,17 +110,30 @@ A **problem word** has a studied card in the Type decks that is suspended, or ha
 
 The families are read in the background when Anki opens the profile, and again the first time the deck list shows on a new day.
 
+## Words known
+
+Under the deck list: “674 words known”. A word is learned when one of its cards that isn't suspended was:
+
+- right on the first try of each of the last two days it came up, or
+- rated Good or Easy at first sight, if it has come up on one day only.
+
+Hard counts as right. A word is a `Kiku` or `kiku_typed` note that isn't a family card, and two notes with the same word and reading are one word. The count is read again each time the deck list shows.
+
+Anki's mature cards (an interval of 21 days or more) don't show this with the RWKV-Instant scheduler: the interval Anki stores is no longer what decides the next review, and it stays at a few days however well a word is known.
+
 ## The daily step
 
 Once a day, right after the families are read, the add-on adds the family cards that are missing, brings the others up to date and brings parked words back. Anki says what it did. It is one step to undo, “Typed’s daily step”.
 
 ### Family cards
 
+Family cards are off as installed. Over their first two weeks, hard words with a family card were learned no faster than hard words without one, and the cards took 39% of the time in the Type decks. While they are off, the daily step suspends every family card, adds none, and no parked word waits for one. To turn them on, set `family_cards` to `true` in Tools → Add-ons → Typed → Config. The rest of this section is how they work when on.
+
 The cards are in `Type::Families`. A family gets a card when:
 
 - a problem word has it,
 - at least two words share it (普段から beside 普段 counts as one word),
-- fewer than three known words have it, where a known word has a review interval of 21 days or more and isn't a problem word,
+- fewer than three known words have it, where a known word is a [learned](#words-known) word that isn't a problem word,
 - no typed card is the kanji on its own.
 
 The front shows the kanji and up to four of the family's words. You type the sound.
@@ -110,7 +152,7 @@ A parked word is a studied card in the Type decks that is suspended. Up to five 
 - Then words whose sounds are learned. Each sound of the word that has a family card must be right on the first try of the last two days it came up, or right at first sight.
 - Then words with no family card to wait for.
 
-Within each, the least missed come first.
+Within each, the least missed come first. With family cards off, only the last kind applies: every parked word is ready, the least missed first.
 
 ## Install
 

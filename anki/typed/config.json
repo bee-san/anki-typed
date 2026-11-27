@@ -1,4 +1,16 @@
 {
   "misses_a_day": 4,
-  "untyped_decks": ["Type::Student", "Type::Trainee", "Type::Families"]
+  "family_cards": false,
+  "untyped_decks": ["Type::Student", "Type::Trainee", "Type::Families"],
+  "controller": {
+    "bottom": "good",
+    "right": "again",
+    "left": "hard",
+    "top": "easy",
+    "left_bumper": "undo",
+    "right_bumper": "replay",
+    "dpad_up": "up",
+    "dpad_down": "down",
+    "back": "decks"
+  }
 }

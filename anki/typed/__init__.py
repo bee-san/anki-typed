@@ -8,9 +8,11 @@ For the kiku_typed cards of the Type decks:
 - after a miss, shows each kanji of the word with its sound and other words
   that share both, and asks for the reading to be typed before the card can
   be rated;
+- rates cards from a game controller (controller.py);
 - buries a card for the day once it has had its misses (misses.py);
 - once a day, makes a typed card for each kanji sound that the problem words
-  share, and brings a few parked words back (families.py).
+  share, and brings a few parked words back (families.py);
+- shows how many words are known under the deck list.
 """
 import html
 import re
@@ -19,15 +21,21 @@ from pathlib import Path
 
 from aqt import gui_hooks, mw
 from aqt.operations import CollectionOp, QueryOp
+from aqt.operations.collection import undo
+from aqt.operations.deck import set_current_deck
+from aqt.qt import QTimer
 from aqt.utils import tooltip
 
-from . import families, log, misses
+from . import controller, families, log, misses
 
 FOLDER = Path(__file__).parent
 DATABASE = FOLDER / "user_files" / "typed_answers.db"
 DAY = FOLDER / "user_files" / "day.txt"  # Anki's number for the day the daily step last ran
 FURIGANA = FOLDER / "furigana.txt.gz"
 BACK_A_DAY = 5
+EASES = {"again": 1, "hard": 2, "good": 3, "easy": 4}
+STEPS = {"up": -1, "down": 1}
+PAD_STATES = ("deckBrowser", "overview", "review")
 
 # Goes under the card's own check of the answer when that check says the
 # answer was wrong or missing. .kt-check, .tmw-verdict, .tmw-main, .tmw-alt
@@ -106,8 +114,12 @@ known = None  # the families, read in the background
 known_on = None  # Anki's number for the day they were read
 reading = False
 retyping = None  # the card whose reading has to be typed before it can be rated
+answering = None  # the card being answered, and its newest review before the answer
 asked = None  # when the question showed, on time.monotonic()
 revealed = None  # when its answer showed
+pad = QTimer(mw)  # looks at the controller while the deck list, an overview or the reviewer shows
+pad.setInterval(20)
+held = 0  # the controller's buttons at the last look
 
 
 def untyped(card):
@@ -116,8 +128,12 @@ def untyped(card):
 
 
 def answered(reviewer, card, ease):
+    # Anki says so once the answer is saved, with the card the reviewer has by
+    # then. That can be another card, and an undo can take the answer back
+    # first, so the card comes from before_answer and its review has to be new.
+    card, before = answering
     note = card.note()
-    if note.note_type()["name"] != log.NOTE_TYPE:
+    if note.note_type()["name"] != log.NOTE_TYPE or log.last(mw.col, card.id) == before:
         return
     box = not untyped(card)
     misses_a_day = mw.addonManager.getConfig(__name__)["misses_a_day"]
@@ -177,7 +193,9 @@ def message(handled, text, context):
 
 
 def before_answer(ease_tuple, reviewer, card):
+    global answering
     if retyping != card.id:
+        answering = (card, log.last(mw.col, card.id))
         return ease_tuple
     tooltip("Type the reading first")
     reviewer.web.eval('document.getElementById("typed-again").focus();')
@@ -197,7 +215,8 @@ def answer(card):
 
 def start_day():
     """Reads the families and, the first time each day, adds the family cards
-    that are missing and brings parked words back."""
+    that are missing (or suspends them all, when family cards are off) and
+    brings parked words back."""
     global reading
     if reading:
         return
@@ -206,6 +225,8 @@ def start_day():
     def read(families_read):
         global known, known_on, reading
         known, known_on, reading = families_read, mw.col.sched.today, False
+        if mw.state == "deckBrowser":
+            mw.deckBrowser.refresh()  # for the words known
         if not DAY.exists() or DAY.read_text() != str(known_on):
             daily(families_read, known_on)
 
@@ -223,8 +244,11 @@ def daily(families_read, day):
 
     def step(col):
         undo = col.add_custom_undo_entry("Typed’s daily step")
-        done["added"], done["changed"] = families.add_cards(col, families_read)
-        done["back"] = families.bring_back(col, families_read, BACK_A_DAY)
+        if config["family_cards"]:
+            done["added"], _ = families.add_cards(col, families_read)
+        else:
+            done["away"] = families.put_away(col)
+        done["back"] = families.bring_back(col, families_read, BACK_A_DAY, config["family_cards"])
         log.day(DATABASE, col, config)
         return col.merge_undo_entries(undo)
 
@@ -232,8 +256,9 @@ def daily(families_read, day):
         DAY.parent.mkdir(exist_ok=True)
         DAY.write_text(str(day))
         said = []
-        if done["added"]:
-            said.append(f"{done['added']} family {'card' if done['added'] == 1 else 'cards'} added")
+        for count, what in ((done.get("added"), "added"), (done.get("away"), "suspended")):
+            if count:
+                said.append(f"{count} family {'card' if count == 1 else 'cards'} {what}")
         if done["back"]:
             said.append("Back today: " + html.escape(" · ".join(done["back"])))
         if said:
@@ -242,11 +267,69 @@ def daily(families_read, day):
     CollectionOp(parent=mw, op=step).success(finished).run_in_background()
 
 
+def look():
+    """Does what the controller's buttons that have just gone down are set to.
+    Only while Anki's window is the active one: Windows gives the buttons
+    wherever the controller is used, and a game would rate cards."""
+    global held
+    before, held = held, controller.held()
+    down = controller.pressed(before, held)
+    if not down or not mw.isActiveWindow():
+        return
+    if mw.state == "review" and mw.reviewer.state == "transition":
+        # An answer is being saved, and Anki says it was answered only once
+        # that's done, for whatever card the reviewer then has. An undo
+        # pressed now takes the answer back first, so it is logged as an
+        # older review, and leaving now leaves the reviewer with no card.
+        return
+    buttons = mw.addonManager.getConfig(__name__)["controller"]
+    for name in down:
+        action = buttons.get(name)
+        if action == "decks":
+            mw.moveToState("deckBrowser")
+        elif mw.state == "review":
+            review(action)
+        elif action == "good":
+            # The deck list's highlighted deck is Anki's current one, as an overview's is.
+            mw.col.startTimebox()
+            mw.moveToState("review")
+        elif action in STEPS and mw.state == "deckBrowser":
+            shown = list(controller.rows(mw.deckBrowser._render_data.tree))
+            # As a click with Shift held: the deck is highlighted, not opened.
+            set_current_deck(
+                parent=mw, deck_id=controller.step(shown, mw.col.decks.get_current_id(), STEPS[action])
+            ).run_in_background()
+
+
+def review(action):
+    if action == "good" and mw.reviewer.state == "question":
+        mw.reviewer.onEnterKey()
+    elif action in EASES:
+        mw.reviewer._answerCard(EASES[action])  # does nothing until the answer shows
+    elif action == "undo":
+        undo(parent=mw)
+    elif action == "replay":
+        mw.reviewer.replayAudio()
+
+
 def state_changed(new_state, old_state):
-    if new_state == "deckBrowser" and mw.col is not None and known_on != mw.col.sched.today:
+    if new_state in PAD_STATES:
+        pad.start()
+    else:
+        pad.stop()
+    # Every time, not once a day: the answers given since change which words are known.
+    if new_state == "deckBrowser" and mw.col is not None:
         start_day()
 
 
+def deck_list(deck_browser, content):
+    """Under the deck list: how many words are known."""
+    if known is not None:
+        count = known.learned()
+        content.stats += f"<div>{count:,} {'word' if count == 1 else 'words'} known</div>"
+
+
+gui_hooks.deck_browser_will_render_content.append(deck_list)
 gui_hooks.reviewer_did_answer_card.append(answered)
 gui_hooks.card_will_show.append(shown)
 gui_hooks.av_player_will_play_tags.append(autoplay)
@@ -256,3 +339,4 @@ gui_hooks.reviewer_did_show_question.append(question)
 gui_hooks.reviewer_did_show_answer.append(answer)
 gui_hooks.profile_did_open.append(start_day)
 gui_hooks.state_did_change.append(state_changed)
+pad.timeout.connect(look)

@@ -68,6 +68,17 @@ class Log(unittest.TestCase):
         finally:
             connection.close()
 
+    def test_an_undone_answer_leaves_the_last_review_as_it_was(self):
+        self.assertEqual(log.last(self.col, self.card.id), 0)
+        self.answer(CardAnswer.AGAIN)
+        before = log.last(self.col, self.card.id)
+        self.assertEqual(before, self.col.db.scalar("SELECT id FROM revlog"))
+
+        self.answer(CardAnswer.GOOD)
+        self.assertGreater(log.last(self.col, self.card.id), before)
+        self.col.undo()
+        self.assertEqual(log.last(self.col, self.card.id), before)
+
     def test_keeps_the_typed_text_with_the_review_it_made(self):
         self.answer(CardAnswer.AGAIN)
         log.add(self.database, self.col, self.card, self.note, "てんか")
