@@ -288,6 +288,14 @@ def add_cards(col, known):
     return len(new), len(stale)
 
 
+def put_away(col):
+    """Suspends the family cards that aren't suspended yet, and returns how many."""
+    cards = col.find_cards(f'"note:{TYPED}" "tag:{TAG}" -is:suspended')
+    if cards:
+        col.sched.suspend_cards(cards)
+    return len(cards)
+
+
 def learned(col, card_id=None):
     """The cards whose answer is known: right on the first try of each of
     the last two days they came up, or right at first sight on their only
@@ -319,15 +327,18 @@ def _learned(col, card_id):
     return card_id in learned(col, card_id)
 
 
-def bring_back(col, known, count):
+def bring_back(col, known, count, family_cards=True):
     """Unsuspends up to count parked cards in the typed decks and returns
     what is on them.
 
     Family cards come first, since their words wait for them. A word is ready
     when the card of each of its sounds that has one is learned. Words with
     such a card come before words without, and the least missed first.
+
+    Without family_cards the family cards stay parked and no word waits for
+    one.
     """
-    family = _family_notes(col)
+    family = _family_notes(col) if family_cards else {}
     ready = []
     for (kanji, _), note in family.items():
         parked = [card.id for card in note.cards() if card.queue == QUEUE_TYPE_SUSPENDED]
