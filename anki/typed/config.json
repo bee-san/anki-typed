@@ -1,5 +1,6 @@
 {
   "misses_a_day": 4,
+  "family_cards": false,
   "untyped_decks": ["Type::Student", "Type::Trainee", "Type::Families"],
   "controller": {
     "bottom": "good",

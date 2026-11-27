@@ -215,7 +215,8 @@ def answer(card):
 
 def start_day():
     """Reads the families and, the first time each day, adds the family cards
-    that are missing and brings parked words back."""
+    that are missing (or suspends them all, when family cards are off) and
+    brings parked words back."""
     global reading
     if reading:
         return
@@ -243,8 +244,11 @@ def daily(families_read, day):
 
     def step(col):
         undo = col.add_custom_undo_entry("Typed’s daily step")
-        done["added"], done["changed"] = families.add_cards(col, families_read)
-        done["back"] = families.bring_back(col, families_read, BACK_A_DAY)
+        if config["family_cards"]:
+            done["added"], _ = families.add_cards(col, families_read)
+        else:
+            done["away"] = families.put_away(col)
+        done["back"] = families.bring_back(col, families_read, BACK_A_DAY, config["family_cards"])
         log.day(DATABASE, col, config)
         return col.merge_undo_entries(undo)
 
@@ -252,8 +256,9 @@ def daily(families_read, day):
         DAY.parent.mkdir(exist_ok=True)
         DAY.write_text(str(day))
         said = []
-        if done["added"]:
-            said.append(f"{done['added']} family {'card' if done['added'] == 1 else 'cards'} added")
+        for count, what in ((done.get("added"), "added"), (done.get("away"), "suspended")):
+            if count:
+                said.append(f"{count} family {'card' if count == 1 else 'cards'} {what}")
         if done["back"]:
             said.append("Back today: " + html.escape(" · ".join(done["back"])))
         if said:

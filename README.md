@@ -5,8 +5,8 @@ An Anki add-on for the `kiku_typed` cards of the Type decks. It does eight thing
 - **Keeps what you type.** Anki's review log keeps the rating and the time of each answer, but drops the text.
 - **Makes a miss count.** Under the card's check: each kanji of the word, its sound, and other words that share both. Then you type the reading before the card can be rated.
 - **Stops at four misses a day.** A card's fourth miss buries it until tomorrow.
-- **Makes family cards.** A typed card for each kanji sound that problem words share: 結 → けつ, for 結果, 結局 and 結婚.
-- **Brings parked words back.** A few suspended words return each day, once the sounds in them are learned.
+- **Makes family cards.** A typed card for each kanji sound that problem words share: 結 → けつ, for 結果, 結局 and 結婚. Off as installed.
+- **Brings parked words back.** A few suspended words return each day.
 - **Shows chosen decks untyped.** Their cards lose the type box and are rated by hand.
 - **Takes a game controller.** Its buttons pick a deck, show the answer and rate the card.
 - **Counts the words you know.** Under the deck list, in place of Anki's mature cards.
@@ -127,6 +127,8 @@ Once a day, right after the families are read, the add-on adds the family cards 
 
 ### Family cards
 
+Family cards are off as installed. Over their first two weeks, hard words with a family card were learned no faster than hard words without one, and the cards took 39% of the time in the Type decks. While they are off, the daily step suspends every family card, adds none, and no parked word waits for one. To turn them on, set `family_cards` to `true` in Tools → Add-ons → Typed → Config. The rest of this section is how they work when on.
+
 The cards are in `Type::Families`. A family gets a card when:
 
 - a problem word has it,
@@ -150,7 +152,7 @@ A parked word is a studied card in the Type decks that is suspended. Up to five 
 - Then words whose sounds are learned. Each sound of the word that has a family card must be right on the first try of the last two days it came up, or right at first sight.
 - Then words with no family card to wait for.
 
-Within each, the least missed come first.
+Within each, the least missed come first. With family cards off, only the last kind applies: every parked word is ready, the least missed first.
 
 ## Install
 

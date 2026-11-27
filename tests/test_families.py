@@ -297,6 +297,20 @@ class Families(unittest.TestCase):
         self.assertEqual(families.bring_back(self.col, self.known(), 1), ["結"])
         self.assertEqual(self.col.get_note(family_id).cards()[0].queue, 0)
 
+    def test_without_family_cards_they_are_put_away_and_no_word_waits(self):
+        waiting = self.word("結局", "けっきょく", typed=True, interval=1, misses=9, suspended=True)
+        self.word("結果", "けっか", typed=True, interval=1, misses=6)
+        families.add_cards(self.col, self.known())
+        (family_id,) = self.col.find_notes("tag:family")
+
+        self.assertEqual(families.put_away(self.col), 1)
+        self.assertEqual(families.put_away(self.col), 0)
+        # 結 けつ isn't learned, and 結局 comes back all the same. The family card stays parked.
+        self.assertEqual(families.bring_back(self.col, self.known(), 5, family_cards=False), ["結局"])
+        self.assertEqual(waiting.cards()[0].queue, 2)
+        self.assertEqual(self.col.get_note(family_id).cards()[0].queue, -1)
+        self.assertEqual(families.bring_back(self.col, self.known(), 5, family_cards=False), [])
+
 
 if __name__ == "__main__":
     unittest.main()
